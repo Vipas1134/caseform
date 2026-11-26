@@ -629,7 +629,7 @@ body:not(.mode-trauma) .tr-only, body.mode-trauma .gen-only { display: none !imp
   var ROWLBL = { head: 'Patient', calls: 'Call', dx: 'Dx', refer: 'Refer', pi: 'PI', prev: 'Prior Mx', ud: 'U/D', vs: 'V/S', abd: 'Abd', pe: 'PE', lab: 'Lab', img: 'Imaging',
     photos: 'Photos', miss: 'Pending', plan: 'Plan', npo: 'NPO', mech: 'Mech', x: 'X', a: 'A', b: 'B', c: 'C', d: 'D', e: 'E', inj: 'Injury', legal: 'คดี' };
   var ROWORDER = ['head', 'calls', 'dx', 'refer', 'mech', 'pi', 'prev', 'ud', 'vs', 'x', 'a', 'b', 'c', 'd', 'e', 'abd', 'pe', 'inj', 'lab', 'img', 'photos', 'miss', 'plan', 'npo', 'legal'];
-  var MAXPHOTO = 3;
+  var MAXPHOTO = 7;
 
   /* ================= imaging: findings & measurements per modality, tuned to the disease group ================= */
   var IMGMODS = ['EKG', 'CXR', 'film', 'U/S', 'CT', 'pelvis', 'CTbrain', 'CTcs', 'CTchest', 'CTabd', 'UPT'];
@@ -2536,7 +2536,7 @@ body:not(.mode-trauma) .tr-only, body.mode-trauma .gen-only { display: none !imp
     var upd = o.kind === 'upd', only = upd ? o.changes : null;
     var want = function (k) { return !only || only.indexOf(k) >= 0; };
     var head = upd ? COL.upd : md.calls.length ? COL.urgent : md.trauma ? COL.Trauma : COL[md.type] || COL.Admit;
-    var tag = (upd ? 'Update' : md.type) + (o.id ? ' #' + o.id : '') + (!upd && md.trauma ? ' · Trauma' + (md.sev ? ' ' + md.sev : '') : '') + (upd && o.ver ? ' · v' + o.ver : '') + (!upd && md.refer ? ' · รับ refer' : '') + (!upd && md.calls.length ? ' · urgent' : '');
+    var tag = (upd ? 'Update' : md.type) + (o.no || o.id ? ' #' + (o.no || o.id) : '') + (!upd && md.trauma ? ' · Trauma' + (md.sev ? ' ' + md.sev : '') : '') + (upd && o.ver ? ' · v' + o.ver : '') + (!upd && md.refer ? ' · รับ refer' : '') + (!upd && md.calls.length ? ' · urgent' : '');
     var body = [];
     if (upd) body.push(ftint(only.length ? 'แก้: ' + only.map(function (k) { return ROWLBL[k]; }).join(', ') : 'ยังไม่มีช่องที่เปลี่ยน', COL.warnSoft, COL.warn));
     if (want('calls')) {
@@ -2567,8 +2567,8 @@ body:not(.mode-trauma) .tr-only, body.mode-trauma .gen-only { display: none !imp
         contents: [ftext(tag, { size: 'xxs', color: '#ffffff', weight: 'bold' }), ftext(md.title, { size: 'lg', color: '#ffffff', weight: 'bold' }), ftext(md.sub, { size: 'xs', color: '#ffffff' })] },
       body: { type: 'box', layout: 'vertical', spacing: 'sm', paddingAll: '12px', backgroundColor: '#ffffff', contents: body } };
     if (btns.length) bubble.footer = { type: 'box', layout: 'horizontal', spacing: 'sm', paddingAll: '8px', backgroundColor: '#ffffff', contents: btns };
-    var alt = upd ? 'Update #' + o.id + ' · ' + md.title + (only.length ? ' · แก้: ' + only.map(function (k) { return ROWLBL[k]; }).join(', ') : '')
-      : md.type + ' #' + o.id + ' · ' + md.title + ' · ' + md.dx + (md.badge ? ' (' + md.badge + ')' : '') + (md.calls.length ? ' · 📞 ' + md.calls.join(', ') : '');
+    var alt = upd ? 'Update #' + (o.no || o.id) + ' · ' + md.title + (only.length ? ' · แก้: ' + only.map(function (k) { return ROWLBL[k]; }).join(', ') : '')
+      : md.type + ' #' + (o.no || o.id) + ' · ' + md.title + ' · ' + md.dx + (md.badge ? ' (' + md.badge + ')' : '') + (md.calls.length ? ' · 📞 ' + md.calls.join(', ') : '');
     return { type: 'flex', altText: alt.slice(0, 390), contents: bubble };
   }
 
@@ -2950,7 +2950,7 @@ body:not(.mode-trauma) .tr-only, body.mode-trauma .gen-only { display: none !imp
     screen('loading', 'กำลังโหลดเอกสาร/รูป…');
     return api('photos', { caseId: id }).then(function (r) {
       var ph = r.photos || [];
-      var h = '<div class="stitle">' + (r.referText || r.referFrom ? 'เอกสาร/รูปเคส' : 'รูปเคส') + ' #' + r.caseId + '</div><div><b>' + esc(r.title || '') + '</b></div><div class="hint">' + esc([r.sub, r.dx].filter(Boolean).join(' · ')) + '</div>';
+      var h = '<div class="stitle">' + (r.referText || r.referFrom ? 'เอกสาร/รูปเคส' : 'รูปเคส') + ' #' + (r.no || r.caseId) + '</div><div><b>' + esc(r.title || '') + '</b></div><div class="hint">' + esc([r.sub, r.dx].filter(Boolean).join(' · ')) + '</div>';
       if (r.referText || r.referFrom) h += '<div class="box info"><div class="sub">รับ refer' + (r.referFrom ? ' จาก ' + esc(r.referFrom) : '') + '</div>' +
         (r.referText ? '<div class="refertxt">' + esc(r.referText) + '</div>' : '') + '</div>';
       h += ph.length ? ph.map(function (p) {
@@ -3009,11 +3009,11 @@ body:not(.mode-trauma) .tr-only, body.mode-trauma .gen-only { display: none !imp
       photos: S.photos.map(function (p) { return p.id ? { id: p.id, tag: p.tag } : { src: p.src, tag: p.tag }; }) })
       .then(function (res) {
         (res.photos || []).forEach(function (p, i) { if (S.photos[i]) S.photos[i].id = p.id; });
-        var flex = notify ? buildFlex(r.md, { kind: wasEdit ? 'upd' : 'new', id: res.caseId, ver: res.ver, changes: changes, by: ME.name, time: hhmm() }) : null;
+        var flex = notify ? buildFlex(r.md, { kind: wasEdit ? 'upd' : 'new', id: res.caseId, no: res.no, ver: res.ver, changes: changes, by: ME.name, time: hhmm() }) : null;
         return (flex ? deliver(flex) : Promise.resolve(null)).then(function (sent) {
           clearDraft(); busy = false; sendLabels(); toast('');
           if (editing) { editing = null; editPrev = null; $('editbar').hidden = true; }
-          done({ id: res.caseId, ver: res.ver, edit: wasEdit, notify: notify, sent: sent, flex: flex, secs: secs, plain: plain(r.md) });
+          done({ id: res.no || res.caseId, ver: res.ver, edit: wasEdit, notify: notify, sent: sent, flex: flex, secs: secs, plain: plain(r.md) });
         });
       })
       .catch(function (e) {
@@ -3029,9 +3029,9 @@ body:not(.mode-trauma) .tr-only, body.mode-trauma .gen-only { display: none !imp
       editing = r.caseId; editVer = r.ver; editPrev = r.model; armed = 0; cfgMode = false;
       var st = r.state || {}; st.photos = (r.photos || []).filter(function (p) { return p.src; });
       restore({ S: st, v: r.fields || {} });
-      $('editbar').hidden = false; $('editno').textContent = '#' + r.caseId + ' (v' + r.ver + ')' + (r.reporter ? ' · รายงานโดย ' + r.reporter : '');
+      $('editbar').hidden = false; $('editno').textContent = '#' + (r.no || r.caseId) + ' (v' + r.ver + ')' + (r.reporter ? ' · รายงานโดย ' + r.reporter : '');
       $('notify').checked = true; sendLabels(); update(); screen(null);
-      toast('เปิดรายงาน #' + r.caseId + ' ฉบับล่าสุดแล้ว แก้ช่องที่ต้องการแล้วกด "บันทึกการแก้ไข"');
+      toast('เปิดรายงาน #' + (r.no || r.caseId) + ' ฉบับล่าสุดแล้ว แก้ช่องที่ต้องการแล้วกด "บันทึกการแก้ไข"');
       window.scrollTo({ top: 0 });
     }, showError);
   }
@@ -3247,7 +3247,7 @@ body:not(.mode-trauma) .tr-only, body.mode-trauma .gen-only { display: none !imp
       setTimeout(function () {
         try {
           var db = mockDb(), c;
-          if (action === 'hello') return resolve({ ok: true, user: { name: 'ext ทดสอบ', isStaff: true }, cfg: JSON.parse(JSON.stringify(db.cfg)), maxPhoto: 3, liffId: 'MOCK' });
+          if (action === 'hello') return resolve({ ok: true, user: { name: 'ext ทดสอบ', isStaff: true }, cfg: JSON.parse(JSON.stringify(db.cfg)), maxPhoto: 7, liffId: 'MOCK' });
           if (action === 'save') {
             var id = d.caseId || ++db.seq, cur = db.cases[id] || { ver: 0, photos: [] };
             var ph = (d.photos || []).map(function (p, i) {
@@ -3314,6 +3314,8 @@ body:not(.mode-trauma) .tr-only, body.mode-trauma .gen-only { display: none !imp
       booting = false; sendLabels(); ctxNote(); screen(null);
       guardBack();
       if (q.get('edit')) return openEdit(q.get('edit'));
+      var tq = { notify: 'Notify', consult: 'Consult', admit: 'Admit' }[String(q.get('t') || '').toLowerCase()];
+      if (tq) { S.type = tq; renderStatic(); update(); } // ปุ่ม 📣 Notify ในเมนูกลุ่ม เปิดฟอร์มแบบเลือก Notify ไว้
       if (!MOCK) offerDraft();
     }, showError);
   }
