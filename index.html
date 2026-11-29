@@ -255,6 +255,17 @@ body.locked { overflow: hidden; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 .vph { margin: 0; display: grid; gap: 4px; }
+.tlist { display: grid; gap: 8px; }
+.trow { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--bg); }
+.trow .tmain { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.trow .tl { font-weight: 600; overflow-wrap: anywhere; }
+.trow .tst { font-size: 12px; color: var(--warn); font-weight: 600; }
+.trow.tdone { background: var(--ok-soft); border-color: transparent; }
+.trow.tdone .tl { color: var(--mute); }
+.trow.tdone .tst { color: var(--ok); }
+.trow.thit { box-shadow: 0 0 0 2px var(--ok); }
+.tbtn { min-width: 76px; min-height: 44px; padding: 8px 12px; }
+.trow.tdone .tbtn { min-width: 44px; }
 .vph img { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); }
 .vph figcaption { font-size: 12px; color: var(--mute); }
 .fx { width: 100%; max-width: 320px; border-radius: 16px; overflow: hidden; background: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); font-family: var(--f-ui); }
@@ -2693,7 +2704,7 @@ body:not(.mode-trauma) .tr-only, body.mode-trauma .gen-only { display: none !imp
     var t = e.target;
     var fb = t.closest('.fx-btn'); if (fb) { flexButton(fb.dataset.uri); return; }
     var ex = t.closest('[data-ex]'); if (ex) { fresh(ex.dataset.ex); if (!ex.dataset.ex) { clearDraft(); window.scrollTo({ top: 0 }); } return; }
-    var act = t.closest('[data-act]'); if (act) { screenAction(act.dataset.act); return; }
+    var act = t.closest('[data-act]'); if (act) { screenAction(act.dataset.act, act); return; }
     var at = t.closest('[data-attach]'); if (at) { if (photosOf(at.dataset.attach).length >= capFor(at.dataset.attach)) return; pendingTag = at.dataset.attach; $('file').click(); return; }
     var dp = t.closest('[data-delphoto]'); if (dp) { S.photos.splice(Number(dp.dataset.delphoto), 1); renderModule(); renderImg(); renderReferPh(); update(); return; }
     if (t.closest('#theme')) { cycleTheme(); return; }
@@ -2932,7 +2943,8 @@ body:not(.mode-trauma) .tr-only, body.mode-trauma .gen-only { display: none !imp
     screen('done', h);
     if (sentOk && !r.sent.picked && inClient()) setTimeout(function () { LX.closeWindow(); }, 1400); // ส่งผ่านหน้าเลือกกลุ่ม → ค้างไว้ให้อ่านเหตุผล
   }
-  function screenAction(a) {
+  function screenAction(a, el) {
+    if (/^t(done|undo|reload|switch)$/.test(a)) return taskAction(a, el ? +el.dataset.no : 0);
     if (a === 'reload') location.reload();
     else if (a === 'relogin') { try { LX.logout(); } catch (e) { } LX.login({ redirectUri: location.href }); }
     else if (a === 'close') { if (LX.closeWindow) LX.closeWindow(); }
@@ -2945,6 +2957,46 @@ body:not(.mode-trauma) .tr-only, body.mode-trauma .gen-only { display: none !imp
     }
     else if (a === 'copydone' && lastDone) copyText(lastDone.plain);
     else if (a === 'vclose') { if (LX.isInClient && LX.isInClient()) LX.closeWindow(); else if (MOCK) screen(null); else history.back(); }
+  }
+  /* ================= list งานของเวร (?tasks=1 · ?tasks=1&done=<No> จากปุ่ม "เสร็จ" บนการ์ด) =================
+     ติ๊กที่หน้านี้ = บันทึกลงชีตทันที ไม่มีข้อความเข้ากลุ่ม · list ในกลุ่มรอบถัดไปจะเห็นเป็น clear */
+  var TV = null;
+  function tasksView(arg) {
+    if (!TV) screen('loading', 'กำลังโหลด list งาน…');
+    return api('tasks', arg || {}).then(drawTasks, function (e) {
+      if (TV) { toast('บันทึกไม่สำเร็จ: ' + errText(e), true); return api('tasks', { shift: TV.isPrev ? 'prev' : '' }).then(drawTasks, showError); }
+      showError(e);
+    });
+  }
+  function drawTasks(r) {
+    var keep = TV ? $('screen').scrollTop : 0;
+    TV = r;
+    var pend = r.tasks.filter(function (t) { return t.open; }).length;
+    var h = '<div class="stitle">📋 งาน' + esc(r.label) + '</div>' +
+      '<div class="hint">pending ' + pend + ' · clear ' + (r.tasks.length - pend) + ' · กดเสร็จที่หน้านี้ไม่มีข้อความเข้ากลุ่ม</div>';
+    if (r.msg) h += '<div class="box ' + (/^(✅|↩)/.test(r.msg) ? 'ok' : 'info') + '">' + esc(r.msg) + '</div>';
+    h += r.tasks.length ? '<div class="tlist">' + r.tasks.map(function (t) {
+      return '<div class="trow' + (t.open ? '' : ' tdone') + (t.no === r.hit ? ' thit' : '') + '"><div class="tmain"><div class="tl">' + t.seq + '. ' + esc(t.label) + '</div>' +
+        (t.who ? '<div class="hint">' + esc(t.who) + '</div>' : '') + '<div class="tst">' + esc(t.state) + '</div></div>' +
+        (t.open ? '<button type="button" class="btn tbtn" data-act="tdone" data-no="' + t.no + '">เสร็จ</button>'
+          : '<button type="button" class="btn alt tbtn" data-act="tundo" data-no="' + t.no + '" aria-label="เปิดงาน ' + t.seq + ' กลับเป็น pending" title="เปิดกลับ">↩</button>') + '</div>';
+    }).join('') + '</div>' : '<div class="hint">ยังไม่มีงานใน' + esc(r.label) + '</div>';
+    h += '<div class="actions">' + (r.isPrev || r.otherPending ? '<button type="button" class="btn alt" data-act="tswitch">' +
+      (r.isPrev ? '← ' + esc(r.other) : esc(r.other) + ' ยังค้าง ' + r.otherPending) + '</button>' : '') +
+      '<button type="button" class="btn alt" data-act="treload">รีเฟรช</button><button type="button" class="btn" data-act="vclose">ปิด</button></div>';
+    screen('tasks', h);
+    $('screen').scrollTop = keep;
+  }
+  function taskAction(a, no) {
+    if (!TV) return;
+    var sh = TV.isPrev ? 'prev' : '', t = TV.tasks.filter(function (x) { return x.no === no; })[0];
+    if (a === 'treload') return tasksView({ shift: sh });
+    if (a === 'tswitch') return tasksView({ shift: TV.isPrev ? '' : 'prev' });
+    if (!t) return;
+    t.open = a === 'tundo'; t.state = t.open ? 'pending' : 'clear โดย ' + (TV.me || 'คุณ'); // เปลี่ยนทันที แล้วรอเซิร์ฟเวอร์ยืนยัน
+    TV.msg = ''; TV.hit = no; drawTasks(TV);
+    var arg = { shift: sh }; arg[a === 'tundo' ? 'undo' : 'done'] = no;
+    return tasksView(arg);
   }
   function viewer(id) {
     screen('loading', 'กำลังโหลดเอกสาร/รูป…');
@@ -3242,12 +3294,24 @@ body:not(.mode-trauma) .tr-only, body.mode-trauma .gen-only { display: none !imp
     return (memDb = memDb && memDb.cases ? memDb : { seq: 0, cases: {}, cfg: {}, chat: [] });
   }
   function mockSave() { try { localStorage.setItem(MKEY, JSON.stringify(memDb)); } catch (e) { } }
+  var MT = null; // งานสมมติของหน้า list (โหมดจำลอง)
+  function mockTasks(d) {
+    if (!MT) MT = { cur: [[1, 'ตามผล CTWA (E)', 'นายสมมติ HN 900001', 1], [2, 'ตามผล consult med', 'นางทดลอง HN 900002', 0, 'clear โดย Int.Demo'], [3, 'ตาม prc ให้', 'นายตัวอย่าง HN 900003', 1]],
+      prev: [[4, 'ตามผล K', 'นางสมมติ HN 900004', 1]] };
+    var hit = +d.done || +d.undo || 0, msg = '';
+    ['cur', 'prev'].forEach(function (k) { MT[k].forEach(function (t) { if (t[0] === hit) { t[3] = d.undo ? 1 : 0; t[4] = d.undo ? '' : 'clear โดย ext ทดสอบ'; msg = (d.undo ? '↩ ' : '✅ ') + t[0] + '. ' + t[1] + ' — ' + (d.undo ? 'pending' : t[4]); } }); });
+    var map = function (t, i) { return { no: t[0], seq: i + 1, label: t[1], who: t[2], open: !!t[3], state: t[3] ? 'pending' : t[4] }; };
+    var isPrev = d.shift === 'prev';
+    return { ok: true, label: isPrev ? 'เวรบ่าย-ดึก 26/11' : 'เวรเช้า 27/11', isPrev: isPrev, other: isPrev ? 'เวรเช้า 27/11' : 'เวรบ่าย-ดึก 26/11',
+      otherPending: (isPrev ? MT.cur : MT.prev).filter(function (t) { return t[3]; }).length, tasks: (isPrev ? MT.prev : MT.cur).map(map), msg: msg, hit: hit, me: 'ext ทดสอบ' };
+  }
   function mockApi(action, d) {
     return new Promise(function (resolve, reject) {
       setTimeout(function () {
         try {
           var db = mockDb(), c;
           if (action === 'hello') return resolve({ ok: true, user: { name: 'ext ทดสอบ', isStaff: true }, cfg: JSON.parse(JSON.stringify(db.cfg)), maxPhoto: 7, liffId: 'MOCK' });
+          if (action === 'tasks') return resolve(mockTasks(d));
           if (action === 'save') {
             var id = d.caseId || ++db.seq, cur = db.cases[id] || { ver: 0, photos: [] };
             var ph = (d.photos || []).map(function (p, i) {
@@ -3305,6 +3369,12 @@ body:not(.mode-trauma) .tr-only, body.mode-trauma .gen-only { display: none !imp
   }
   function start() {
     var q = new URLSearchParams(location.search);
+    if (q.get('tasks')) {
+      booting = false;
+      var dn = +q.get('done') || 0;
+      if (dn) try { history.replaceState(null, '', location.pathname + '?tasks=1' + (MOCK ? '&mock=1' : '')); } catch (e) { } // เปิดซ้ำจากประวัติไม่ปิดงานซ้ำ
+      return tasksView({ done: dn });
+    }
     screen('loading', 'กำลังตรวจสิทธิ์…');
     api('hello').then(function (h) {
       ME = h.user || ME; CFG = h.cfg || {}; MAXPHOTO = h.maxPhoto || MAXPHOTO; LIFF_ID = CONF.LIFF_ID || h.liffId || LIFF_ID;
